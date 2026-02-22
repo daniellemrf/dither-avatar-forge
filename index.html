@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dither Avatar Forge</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: #0a0a0a;
+      color: #e0e0e0;
+      font-family: 'IBM Plex Mono', 'SF Mono', monospace;
+    }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #111; }
+    ::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+
+    .header {
+      padding: 24px 32px 16px;
+      border-bottom: 1px solid #1a1a1a;
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+    .header h1 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 20px;
+      font-weight: 600;
+      color: #fff;
+      letter-spacing: -0.5px;
+    }
+    .header span { font-size: 11px; color: #444; }
+
+    .layout { display: flex; min-height: calc(100vh - 65px); }
+
+    .sidebar {
+      width: 320px;
+      flex-shrink: 0;
+      padding: 24px;
+      border-right: 1px solid #1a1a1a;
+      overflow-y: auto;
+    }
+    .ctrl-group { margin-bottom: 20px; }
+    .ctrl-label {
+      display: block;
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: #666;
+      margin-bottom: 8px;
+      font-weight: 500;
+    }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid #222;
+      background: #111;
+      color: #888;
+      font-size: 11px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .chip:hover { border-color: #444; color: #ccc; }
+    .chip.active { border-color: #555; background: #1a1a1a; color: #fff; }
+    .palette-chip { display: flex; align-items: center; gap: 6px; }
+    .palette-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      border: 1px solid #333;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      padding: 8px 16px;
+      border-radius: 6px;
+      border: 1px solid #333;
+      background: #151515;
+      color: #ccc;
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn:hover { background: #1f1f1f; border-color: #555; color: #fff; }
+    .btn-accent {
+      background: #1a2a1a;
+      border-color: #2a4a2a;
+      color: #7cb87c;
+    }
+    .btn-accent:hover { background: #1f331f; border-color: #3a6a3a; }
+
+    .range-input {
+      width: 100%;
+      -webkit-appearance: none;
+      background: #1a1a1a;
+      height: 4px;
+      border-radius: 2px;
+      outline: none;
+    }
+    .range-input::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: #555;
+      border: 2px solid #888;
+      cursor: pointer;
+    }
+
+    .main {
+      flex: 1;
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+      overflow-y: auto;
+    }
+    .preview-row { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+    .batch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+      gap: 12px;
+    }
+    .batch-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      padding: 8px;
+      border-radius: 8px;
+      transition: background 0.15s;
+    }
+    .batch-item:hover { background: #151515; }
+    .batch-item canvas { image-rendering: pixelated; }
+    .size-tag { font-size: 9px; color: #555; }
+    .dither-row { display: flex; gap: 16px; flex-wrap: wrap; }
+    .dither-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      opacity: 0.6;
+      transition: opacity 0.15s;
+    }
+    .dither-item:hover, .dither-item.active { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>DITHER AVATAR FORGE</h1>
+    <span>— ai agent identity generator (20–64px, low detail)</span>
+  </div>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="ctrl-group">
+        <span class="ctrl-label">Palette</span>
+        <div class="chip-row" id="palette-btns"></div>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">Pattern</span>
+        <div class="chip-row" id="shape-btns"></div>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">Dither Algorithm</span>
+        <div class="chip-row" id="dither-btns"></div>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">Detail Level</span>
+        <div class="chip-row">
+          <button class="chip active" data-detail="low">Low</button>
+          <button class="chip" data-detail="high">High</button>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">Chunk Size</span>
+        <div class="chip-row">
+          <button class="chip" data-chunk="1">Fine</button>
+          <button class="chip active" data-chunk="2">Medium</button>
+          <button class="chip" data-chunk="4">Coarse</button>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">Seed: <span id="seed-val">42</span></span>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="range" class="range-input" id="seed" min="0" max="99999" value="42" style="flex:1">
+          <button class="btn" id="randomize">↻</button>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">Size: <span id="size-val">48</span>px</span>
+        <input type="range" class="range-input" id="size" min="20" max="64" step="4" value="48">
+        <div style="margin-top:8px;display:flex;gap:4px;flex-wrap:wrap">
+          <button class="chip" data-size="20">20</button>
+          <button class="chip" data-size="24">24</button>
+          <button class="chip" data-size="32">32</button>
+          <button class="chip" data-size="40">40</button>
+          <button class="chip" data-size="48">48</button>
+          <button class="chip" data-size="64">64</button>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">Mask</span>
+        <div class="chip-row">
+          <button class="chip active" data-mask="rect">▢ Rounded Rect</button>
+          <button class="chip" data-mask="circle">○ Circle</button>
+        </div>
+      </div>
+      <div class="ctrl-group" style="padding-top:8px">
+        <span class="ctrl-label">Export</span>
+        <button class="btn btn-accent" id="export-single">↓ Download SVG</button>
+      </div>
+      <div style="border-top:1px solid #1a1a1a;margin-top:20px;padding-top:20px">
+        <span class="ctrl-label">10 Random Options</span>
+        <p style="font-size:10px;color:#666;margin-bottom:8px">Random colors + seed per avatar</p>
+        <button class="btn btn-accent" id="generate-10">Generate 10 Options</button>
+        <div id="options-download-all" style="margin-top:8px;display:none">
+          <button class="btn" id="download-all-10">↓ Download All 10 SVG</button>
+        </div>
+      </div>
+      <div style="border-top:1px solid #1a1a1a;margin-top:20px;padding-top:20px">
+        <span class="ctrl-label">Batch Generate</span>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
+          <span style="font-size:11px;color:#666">Count:</span>
+          <input type="range" class="range-input" id="batch-count" min="4" max="24" value="8" style="flex:1">
+          <span style="font-size:11px;color:#888;width:20px" id="batch-count-val">8</span>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-accent" id="generate-batch">⚡ Generate Set</button>
+          <button class="btn" id="export-batch" style="display:none">↓ Export All SVG</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div>
+        <span class="ctrl-label" style="margin-bottom:16px;display:block">Preview</span>
+        <div class="preview-row" id="preview-area"></div>
+      </div>
+      <div id="options-10-area" style="display:none">
+        <span class="ctrl-label" style="margin-bottom:16px;display:block">10 Random Options</span>
+        <div class="batch-grid" id="options-10-grid"></div>
+      </div>
+      <div id="batch-area" style="display:none">
+        <span class="ctrl-label" style="margin-bottom:16px;display:block" id="batch-label">Generated Set</span>
+        <div class="batch-grid" id="batch-grid"></div>
+      </div>
+      <div>
+        <span class="ctrl-label" style="margin-bottom:16px;display:block">Dither Comparison</span>
+        <div class="dither-row" id="dither-compare"></div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const PALETTES = {
+      mono: { name: 'Mono', colors: ['#000000', '#ffffff'] },
+      terminal: { name: 'Terminal', colors: ['#0a0a0a', '#00ff88'] },
+      amber: { name: 'Amber CRT', colors: ['#1a0a00', '#ffaa00'] },
+      ocean: { name: 'Deep Ocean', colors: ['#0a1628', '#4ecdc4'] },
+      infrared: { name: 'Infrared', colors: ['#0d0208', '#ff2a6d'] },
+      solar: { name: 'Solar', colors: ['#1a0533', '#f5a623'] },
+      arctic: { name: 'Arctic', colors: ['#0b1a2e', '#b8d4e3'] },
+      neon: { name: 'Neon Punk', colors: ['#0f0326', '#e930ff'] },
+      moss: { name: 'Moss', colors: ['#0a1a0a', '#7cb342'] },
+      rust: { name: 'Rust', colors: ['#1a0e0a', '#d4714e'] },
+      lavender: { name: 'Lavender', colors: ['#1a0f2e', '#b39ddb'] },
+      blood: { name: 'Blood Moon', colors: ['#140000', '#cc2936'] },
+    };
+
+    const SHAPES = ['circuit', 'neural', 'geometric', 'organic', 'glitch', 'wave', 'crystal', 'void', 'signal', 'mesh'];
+    const DITHER_MODES = { ordered: 'Ordered (Bayer)', floyd: 'Floyd-Steinberg', atkinson: 'Atkinson', halftone: 'Halftone', crosshatch: 'Crosshatch' };
+
+    const BAYER8 = [
+      [0, 48, 12, 60, 3, 51, 15, 63], [32, 16, 44, 28, 35, 19, 47, 31],
+      [8, 56, 4, 52, 11, 59, 7, 55], [40, 24, 36, 20, 43, 27, 39, 23],
+      [2, 50, 14, 62, 1, 49, 13, 61], [34, 18, 46, 30, 33, 17, 45, 29],
+      [10, 58, 6, 54, 9, 57, 5, 53], [42, 26, 38, 22, 41, 25, 37, 21],
+    ];
+
+    function seededRandom(seed) {
+      let s = seed;
+      return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+    }
+
+    function randomColorPair() {
+      const hue = Math.random() * 360;
+      const darkSat = 0.3 + Math.random() * 0.5;
+      const lightSat = 0.5 + Math.random() * 0.5;
+      const darkL = 0.05 + Math.random() * 0.15;
+      const lightL = 0.7 + Math.random() * 0.25;
+      const h2c = (h, s, l) => {
+        const a = s * Math.min(l, 1 - l), f = n => { const k = (n + h / 30) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+        return '#' + [0, 8, 4].map(i => Math.round(255 * f(i)).toString(16).padStart(2, '0')).join('');
+      };
+      return [h2c(hue, darkSat, darkL), h2c(hue, lightSat, lightL)];
+    }
+
+    function scale(size, value, min = 1) {
+      return Math.max(min, Math.floor(value * (size / 128)));
+    }
+
+    function generateBasePattern(ctx, w, h, shape, seed, detailLevel = 'low', chunkSize = 1) {
+      const rand = seededRandom(seed);
+      const low = detailLevel === 'low';
+      const ch = Math.max(1, chunkSize);
+      const smallCanvas = Math.min(w, h) < 40;
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, w, h);
+      const cx = w / 2, cy = h / 2;
+
+      switch (shape) {
+        case 'circuit': {
+          const count = low ? 5 : 12;
+          const lw = low ? scale(w, 4) : 2 + rand() * 3;
+          const lenMin = low ? scale(w, 25) : 20, lenMax = low ? scale(w, 50) : 60;
+          for (let i = 0; i < count; i++) {
+            const x = rand() * w, y = rand() * h, len = lenMin + rand() * (lenMax - lenMin);
+            const horizontal = rand() > 0.5;
+            const bright = 140 + rand() * 115;
+            ctx.strokeStyle = `rgb(${bright},${bright},${bright})`;
+            ctx.lineWidth = Math.max(1, lw);
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(horizontal ? x + len : x, horizontal ? y : y + len);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(horizontal ? x + len : x, horizontal ? y : y + len, low ? 2 : 3, 0, Math.PI * 2);
+            ctx.fillStyle = `rgb(${bright},${bright},${bright})`;
+            ctx.fill();
+          }
+          const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, low ? w * 0.25 : w * 0.35);
+          gr.addColorStop(0, 'rgba(255,255,255,0.9)');
+          gr.addColorStop(0.4, 'rgba(200,200,200,0.5)');
+          gr.addColorStop(1, 'rgba(80,80,80,0)');
+          ctx.fillStyle = gr;
+          ctx.fillRect(0, 0, w, h);
+          break;
+        }
+        case 'neural': {
+          const n = low ? 4 : 8;
+          const nodes = [];
+          for (let i = 0; i < n; i++) nodes.push({ x: rand() * w, y: rand() * h, r: (low ? scale(w, 12) : 5) + rand() * (low ? scale(w, 10) : 15) });
+          nodes.push({ x: cx, y: cy, r: low ? scale(w, 20) : 25 + rand() * 10 });
+          const maxD = w * (low ? 0.6 : 0.7);
+          for (let i = 0; i < nodes.length; i++)
+            for (let j = i + 1; j < nodes.length; j++)
+              if (Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y) < maxD && (!low || i === nodes.length - 1 || j === nodes.length - 1)) {
+                const d = Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y);
+                ctx.strokeStyle = `rgba(${180 - d * 0.5},${180 - d * 0.5},${180 - d * 0.5},0.6)`;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(nodes[i].x, nodes[i].y);
+                ctx.lineTo(nodes[j].x, nodes[j].y);
+                ctx.stroke();
+              }
+          nodes.forEach(n => {
+            const g = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r);
+            g.addColorStop(0, 'rgba(255,255,255,0.95)');
+            g.addColorStop(1, 'rgba(128,128,128,0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          break;
+        }
+        case 'geometric': {
+          const sides = low ? 4 : 3 + Math.floor(rand() * 4);
+          const rings = low ? 2 : 4;
+          for (let r = rings - 1; r >= 0; r--) {
+            const rad = low ? 8 + r * (w * 0.25) : 15 + r * 22;
+            ctx.beginPath();
+            for (let i = 0; i <= sides; i++) {
+              const a = (i / sides) * Math.PI * 2 + r * 0.3 + seed * 0.01;
+              const px = cx + Math.cos(a) * rad, py = cy + Math.sin(a) * rad;
+              i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fillStyle = `rgb(${60 + r * 50},${60 + r * 50},${60 + r * 50})`;
+            ctx.fill();
+          }
+          break;
+        }
+        case 'organic': {
+          for (let i = 0; i < (low ? 3 : 6); i++) {
+            const r = low ? scale(w, 35) : 20 + rand() * 50;
+            const x = cx + (rand() - 0.5) * (low ? 40 : 60), y = cy + (rand() - 0.5) * (low ? 40 : 60);
+            const bright = 120 + rand() * 135;
+            const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+            g.addColorStop(0, `rgba(${bright},${bright},${bright},0.8)`);
+            g.addColorStop(1, 'rgba(128,128,128,0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          break;
+        }
+        case 'glitch': {
+          for (let i = 0; i < (low ? 8 : 20); i++) {
+            ctx.fillStyle = `rgb(${rand() * 255},${rand() * 255},${rand() * 255})`;
+            ctx.fillRect(rand() * w * 0.3, rand() * h, w * (0.4 + rand() * 0.5), (low ? 6 : 2) + rand() * (low ? 8 : 13));
+          }
+          const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, low ? w * 0.3 : w * 0.4);
+          g.addColorStop(0, 'rgba(255,255,255,0.7)');
+          g.addColorStop(1, 'rgba(128,128,128,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          break;
+        }
+        case 'wave': {
+          const rawStep = (low ? 20 : 16) * ch;
+          const step = Math.max(2, smallCanvas ? Math.min(rawStep, Math.floor(Math.min(w, h) * 0.35)) : rawStep);
+          for (let y = 0; y < h; y += step)
+            for (let x = 0; x < w; x += step) {
+              const d = Math.hypot(x - cx, y - cy);
+              const v = 128 + 127 * Math.sin(d * 0.08 - seed * 0.5) * Math.cos((x * 0.03 + seed) * 0.7);
+              ctx.fillStyle = `rgb(${v},${v},${v})`;
+              ctx.fillRect(x, y, step, step);
+            }
+          break;
+        }
+        case 'crystal': {
+          const pts = [];
+          for (let i = 0; i < (low ? 4 : 6); i++) pts.push({ x: rand() * w, y: rand() * h });
+          pts.push({ x: cx, y: cy });
+          const rawStep = (low ? 20 : 16) * ch;
+          const step = Math.max(2, smallCanvas ? Math.min(rawStep, Math.floor(Math.min(w, h) * 0.35)) : rawStep);
+          for (let y = 0; y < h; y += step)
+            for (let x = 0; x < w; x += step) {
+              let minD = Infinity, secD = Infinity;
+              pts.forEach(p => {
+                const d = Math.hypot(x - p.x, y - p.y);
+                if (d < minD) { secD = minD; minD = d; } else if (d < secD) secD = d;
+              });
+              ctx.fillStyle = `rgb(${Math.min(255, (secD - minD) * 3 + 60)},${Math.min(255, (secD - minD) * 3 + 60)},${Math.min(255, (secD - minD) * 3 + 60)})`;
+              ctx.fillRect(x, y, step, step);
+            }
+          break;
+        }
+        case 'void': {
+          const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, w * 0.55);
+          g.addColorStop(0, 'rgb(20,20,20)');
+          g.addColorStop(0.3, 'rgb(40,40,40)');
+          g.addColorStop(0.6, 'rgb(180,180,180)');
+          g.addColorStop(0.8, 'rgb(240,240,240)');
+          g.addColorStop(1, 'rgb(100,100,100)');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          const starSize = Math.max(smallCanvas ? 2 : 4, (smallCanvas ? ch * 2 : ch * 4));
+          for (let i = 0; i < (low ? 12 : 30); i++) {
+            const a = rand() * Math.PI * 2, r = 30 + rand() * 40;
+            ctx.fillStyle = `rgba(255,255,255,${0.3 + rand() * 0.7})`;
+            ctx.fillRect(cx + Math.cos(a) * r, cy + Math.sin(a) * r, starSize, starSize);
+          }
+          break;
+        }
+        case 'signal': {
+          const rawY = (low ? 20 : 12) * ch, rawX = (low ? 20 : 16) * ch;
+          const yStep = Math.max(2, smallCanvas ? Math.min(rawY, Math.floor(h * 0.4)) : rawY);
+          const xStep = Math.max(2, smallCanvas ? Math.min(rawX, Math.floor(w * 0.4)) : rawX);
+          for (let y = 0; y < h; y += yStep) {
+            const freq = 0.05 + (y / h) * 0.15, amp = 80 + 60 * Math.sin(y * 0.03 + seed);
+            for (let x = 0; x < w; x += xStep) {
+              const v = 128 + amp * Math.sin(x * freq + seed * 2 + y * 0.02) * (1 - Math.abs(y - cy) / cy * 0.5);
+              ctx.fillStyle = `rgb(${Math.max(0, Math.min(255, v))},${Math.max(0, Math.min(255, v))},${Math.max(0, Math.min(255, v))})`;
+              ctx.fillRect(x, y, xStep, yStep);
+            }
+          }
+          break;
+        }
+        case 'mesh': {
+          const rawSp = (low ? Math.max(48, scale(w, 56)) : 36) * ch;
+          const sp = Math.max(4, smallCanvas ? Math.min(rawSp, Math.floor(Math.min(w, h) * 0.4)) : rawSp);
+          for (let gy = 0; gy < h + sp; gy += sp)
+            for (let gx = 0; gx < w + sp; gx += sp) {
+              const ox = Math.sin(gy * 0.05 + seed) * (low ? 4 : 8), oy = Math.cos(gx * 0.05 + seed) * (low ? 4 : 8);
+              const d = Math.hypot(gx - cx, gy - cy);
+              ctx.fillStyle = `rgb(${Math.max(0, 100 + 155 * (1 - d / (w * 0.7)))},${Math.max(0, 100 + 155 * (1 - d / (w * 0.7)))},${Math.max(0, 100 + 155 * (1 - d / (w * 0.7)))})`;
+              ctx.beginPath();
+              ctx.arc(gx + ox, gy + oy, 2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          break;
+        }
+      }
+    }
+
+    function applyDither(ctx, w, h, mode, [darkHex, lightHex], chunkSize = 1) {
+      const img = ctx.getImageData(0, 0, w, h), d = img.data;
+      const dark = [parseInt(darkHex.slice(1, 3), 16), parseInt(darkHex.slice(3, 5), 16), parseInt(darkHex.slice(5, 7), 16)];
+      const light = [parseInt(lightHex.slice(1, 3), 16), parseInt(lightHex.slice(3, 5), 16), parseInt(lightHex.slice(5, 7), 16)];
+      const gray = new Float32Array(w * h);
+      for (let i = 0; i < w * h; i++) gray[i] = (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114) / 255;
+      const out = new Uint8ClampedArray(w * h);
+      const smallCanvas = Math.min(w, h) < 40;
+      const ch = Math.max(1, smallCanvas ? Math.max(1, Math.min(chunkSize, 2)) : chunkSize);
+
+      if (mode === 'ordered') {
+        const ditherScale = Math.max(1, (smallCanvas ? ch * 2 : ch * 4));
+        for (let y = 0; y < h; y++)
+          for (let x = 0; x < w; x++) {
+            const by = Math.floor(y / ditherScale) % 8, bx = Math.floor(x / ditherScale) % 8;
+            out[y * w + x] = gray[y * w + x] > (BAYER8[by][bx] + 0.5) / 64 ? 1 : 0;
+          }
+      } else if (mode === 'floyd') {
+        const buf = Float32Array.from(gray);
+        for (let y = 0; y < h; y++)
+          for (let x = 0; x < w; x++) {
+            const i = y * w + x, old = buf[i], val = old > 0.5 ? 1 : 0;
+            out[i] = val;
+            buf[i + 1] += (old - val) * 7 / 16;
+            if (y + 1 < h) {
+              if (x > 0) buf[i + w - 1] += (old - val) * 3 / 16;
+              buf[i + w] += (old - val) * 5 / 16;
+              if (x + 1 < w) buf[i + w + 1] += (old - val) / 16;
+            }
+          }
+      } else if (mode === 'atkinson') {
+        const buf = Float32Array.from(gray);
+        for (let y = 0; y < h; y++)
+          for (let x = 0; x < w; x++) {
+            const i = y * w + x, old = buf[i], val = old > 0.5 ? 1 : 0, err = (old - val) / 8;
+            out[i] = val;
+            if (x + 1 < w) buf[i + 1] += err;
+            if (x + 2 < w) buf[i + 2] += err;
+            if (y + 1 < h) {
+              if (x > 0) buf[i + w - 1] += err;
+              buf[i + w] += err;
+              if (x + 1 < w) buf[i + w + 1] += err;
+            }
+            if (y + 2 < h) buf[i + w * 2] += err;
+          }
+      } else if (mode === 'halftone') {
+        const sp = Math.max(4, (w < 32 ? 6 : 8) * ch);
+        for (let y = 0; y < h; y++)
+          for (let x = 0; x < w; x++) {
+            const cx = (x % sp) - sp / 2, cy = (y % sp) - sp / 2;
+            out[y * w + x] = gray[y * w + x] > Math.sqrt(cx * cx + cy * cy) / (sp * 0.7) ? 1 : 0;
+          }
+      } else {
+        for (let y = 0; y < h; y++)
+          for (let x = 0; x < w; x++) {
+            const v = gray[y * w + x];
+            let on = v > 0.8 || (v > 0.6 && (x + y) % 4 !== 0) || (v > 0.4 && (x + y) % 3 !== 0) || (v > 0.25 && ((x + y) % 2 !== 0 || (x - y + 200) % 3 !== 0)) || (v > 0.1 && (x + y) % 2 !== 0);
+            out[y * w + x] = on ? 1 : 0;
+          }
+      }
+
+      for (let i = 0; i < w * h; i++) {
+        const c = out[i] ? light : dark;
+        d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+    }
+
+    function renderCanvas(size, shape, palette, dither, seed, rounded, detailLevel, chunkSize, batch = false, colorsOverride = null) {
+      const colors = colorsOverride || PALETTES[palette].colors;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      canvas.style.cssText = `width:${size}px;height:${size}px;border-radius:${rounded ? '50%' : '12px'};image-rendering:pixelated`;
+      if (batch) canvas.setAttribute('data-batch-canvas', '');
+      canvas.dataset.rounded = rounded ? '1' : '0';
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      generateBasePattern(ctx, size, size, shape, seed, detailLevel, chunkSize);
+      applyDither(ctx, size, size, dither, colors, chunkSize);
+      return canvas;
+    }
+
+    function exportAsSVG(canvas, name, rounded, darkHex, lightHex) {
+      if (!darkHex || !lightHex) {
+        const p = PALETTES[state.palette].colors;
+        darkHex = darkHex || p[0];
+        lightHex = lightHex || p[1];
+      }
+      const w = canvas.width, h = canvas.height;
+      const ctx = canvas.getContext('2d');
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+      const rects = [];
+      for (let y = 0; y < h; y++) {
+        let x = 0;
+        while (x < w) {
+          const i = (y * w + x) * 4;
+          const lum = (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114) / 255;
+          const isLight = lum > 0.5;
+          const fill = isLight ? lightHex : darkHex;
+          let span = 1;
+          while (x + span < w) {
+            const ni = (y * w + (x + span)) * 4;
+            const nextLum = (data[ni] * 0.299 + data[ni + 1] * 0.587 + data[ni + 2] * 0.114) / 255;
+            if ((nextLum > 0.5) !== isLight) break;
+            span++;
+          }
+          rects.push(`<rect x="${x}" y="${y}" width="${span}" height="1" fill="${fill}"/>`);
+          x += span;
+        }
+      }
+      const clipId = 'clip-' + Math.random().toString(36).slice(2, 9);
+      const rx = Math.min(w, h) * 0.15;
+      const clip = rounded
+        ? `<defs><clipPath id="${clipId}"><circle cx="${w/2}" cy="${h/2}" r="${w/2}"/></clipPath></defs><g clip-path="url(#${clipId})">`
+        : `<defs><clipPath id="${clipId}"><rect x="0" y="0" width="${w}" height="${h}" rx="${rx}" ry="${rx}"/></clipPath></defs><g clip-path="url(#${clipId})">`;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${clip}${rects.join('')}</g></svg>`;
+      const blob = new Blob([svg], { type: 'image/svg+xml' });
+      const a = document.createElement('a');
+      a.download = `${name}.svg`;
+      a.href = URL.createObjectURL(blob);
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    let state = {
+      palette: 'terminal', shape: 'wave', dither: 'ordered', seed: 42, rounded: false,
+      size: 48, detailLevel: 'low', chunkSize: 2, batchCount: 8, batchSeeds: [],
+      options10: []
+    };
+
+    const PALETTE_KEYS = Object.keys(PALETTES);
+
+    function updatePreview() {
+      const prev = document.getElementById('preview-area');
+      prev.innerHTML = '';
+      const wrap = (el, label) => {
+        const div = document.createElement('div');
+        div.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:8px';
+        div.appendChild(el);
+        if (label) { const s = document.createElement('span'); s.textContent = label; s.style.cssText = 'font-size:10px;color:#444'; div.appendChild(s); }
+        return div;
+      };
+      prev.appendChild(wrap(renderCanvas(state.size, state.shape, state.palette, state.dither, state.seed, state.rounded, state.detailLevel, state.chunkSize), `${state.size}×${state.size}`));
+      [64, 48, 32, 24, 20].forEach(s => prev.appendChild(wrap(renderCanvas(s, state.shape, state.palette, state.dither, state.seed, state.rounded, state.detailLevel, state.chunkSize), `${s}px`)));
+      const ctxBox = document.createElement('div');
+      ctxBox.style.cssText = 'background:#111;border-radius:12px;padding:12px 16px;display:flex;align-items:center;gap:12px;border:1px solid #1a1a1a';
+      ctxBox.appendChild(renderCanvas(36, state.shape, state.palette, state.dither, state.seed, true, state.detailLevel, state.chunkSize));
+      const txt = document.createElement('div');
+      txt.innerHTML = `<div style="font-family:Space Grotesk,sans-serif;font-size:13px;font-weight:500;color:#ccc">Agent-${state.seed}</div><div style="font-size:10px;color:#555;margin-top:2px">Thinking...</div>`;
+      ctxBox.appendChild(txt);
+      prev.appendChild(ctxBox);
+    }
+
+    function updateDitherCompare() {
+      const row = document.getElementById('dither-compare');
+      row.innerHTML = '';
+      Object.entries(DITHER_MODES).forEach(([key, label]) => {
+        const div = document.createElement('div');
+        div.className = 'dither-item' + (state.dither === key ? ' active' : '');
+        div.onclick = () => { state.dither = key; updateUI(); };
+        div.appendChild(renderCanvas(80, state.shape, state.palette, key, state.seed, state.rounded, state.detailLevel, state.chunkSize));
+        const s = document.createElement('span');
+        s.textContent = label;
+        s.style.cssText = 'font-size:9px;color:#555';
+        div.appendChild(s);
+        row.appendChild(div);
+      });
+    }
+
+    function updateUI() {
+      document.getElementById('seed-val').textContent = state.seed;
+      document.getElementById('size-val').textContent = state.size;
+      document.getElementById('batch-count-val').textContent = state.batchCount;
+      document.querySelectorAll('#palette-btns .chip').forEach(b => b.classList.toggle('active', b.dataset.palette === state.palette));
+      document.querySelectorAll('#shape-btns .chip').forEach(b => b.classList.toggle('active', b.dataset.shape === state.shape));
+      document.querySelectorAll('#dither-btns .chip').forEach(b => b.classList.toggle('active', b.dataset.dither === state.dither));
+      document.querySelectorAll('[data-detail]').forEach(b => b.classList.toggle('active', b.dataset.detail === state.detailLevel));
+      document.querySelectorAll('[data-size]').forEach(b => b.classList.toggle('active', Number(b.dataset.size) === state.size));
+      document.querySelectorAll('[data-mask]').forEach(b => b.classList.toggle('active', (b.dataset.mask === 'circle') === state.rounded));
+      document.querySelectorAll('[data-chunk]').forEach(b => b.classList.toggle('active', Number(b.dataset.chunk) === state.chunkSize));
+      updatePreview();
+      updateDitherCompare();
+    }
+
+    document.getElementById('palette-btns').innerHTML = Object.entries(PALETTES).map(([k, v]) =>
+      `<button class="chip palette-chip" data-palette="${k}"><span class="palette-dot" style="background:${v.colors[1]}"></span>${v.name}</button>`).join('');
+    document.getElementById('shape-btns').innerHTML = SHAPES.map(s =>
+      `<button class="chip" data-shape="${s}">${s}</button>`).join('');
+    document.getElementById('dither-btns').innerHTML = Object.entries(DITHER_MODES).map(([k, l]) =>
+      `<button class="chip" data-dither="${k}">${l}</button>`).join('');
+
+    document.getElementById('palette-btns').addEventListener('click', e => { if (e.target.dataset.palette) { state.palette = e.target.dataset.palette; updateUI(); } });
+    document.getElementById('shape-btns').addEventListener('click', e => { if (e.target.dataset.shape) { state.shape = e.target.dataset.shape; updateUI(); } });
+    document.getElementById('dither-btns').addEventListener('click', e => { if (e.target.dataset.dither) { state.dither = e.target.dataset.dither; updateUI(); } });
+    document.querySelector('.sidebar').addEventListener('click', e => {
+      if (e.target.dataset.detail) { state.detailLevel = e.target.dataset.detail; updateUI(); }
+      if (e.target.dataset.size) { state.size = Number(e.target.dataset.size); updateUI(); }
+      if (e.target.dataset.mask) { state.rounded = e.target.dataset.mask === 'circle'; updateUI(); }
+      if (e.target.dataset.chunk) { state.chunkSize = Number(e.target.dataset.chunk); updateUI(); }
+    });
+    document.getElementById('seed').addEventListener('input', e => { state.seed = Number(e.target.value); updateUI(); });
+    document.getElementById('size').addEventListener('input', e => { state.size = Number(e.target.value); updateUI(); });
+    document.getElementById('batch-count').addEventListener('input', e => { state.batchCount = Number(e.target.value); document.getElementById('batch-count-val').textContent = state.batchCount; });
+    document.getElementById('randomize').addEventListener('click', () => { state.seed = Math.floor(Math.random() * 99999); updateUI(); });
+    document.getElementById('export-single').addEventListener('click', () => {
+      const canvas = document.querySelector('#preview-area canvas');
+      if (canvas) {
+        const p = PALETTES[state.palette].colors;
+        exportAsSVG(canvas, `avatar-${state.seed}`, state.rounded, p[0], p[1]);
+      }
+    });
+    document.getElementById('generate-batch').addEventListener('click', () => {
+      state.batchSeeds = Array.from({ length: state.batchCount }, () => Math.floor(Math.random() * 99999));
+      const grid = document.getElementById('batch-grid');
+      grid.innerHTML = '';
+      state.batchSeeds.forEach((s, i) => {
+        const div = document.createElement('div');
+        div.className = 'batch-item';
+        div.onclick = () => { state.seed = s; updateUI(); };
+        div.appendChild(renderCanvas(80, state.shape, state.palette, state.dither, s, state.rounded, state.detailLevel, state.chunkSize, true));
+        const span = document.createElement('span');
+        span.className = 'size-tag';
+        span.textContent = '#' + s;
+        div.appendChild(span);
+        grid.appendChild(div);
+      });
+      document.getElementById('batch-area').style.display = 'block';
+      document.getElementById('batch-label').textContent = `Generated Set — ${state.batchSeeds.length} avatars`;
+      document.getElementById('export-batch').style.display = 'inline-block';
+    });
+    document.getElementById('export-batch').addEventListener('click', () => {
+      const p = PALETTES[state.palette].colors;
+      document.querySelectorAll('[data-batch-canvas]').forEach((canvas, i) => {
+        const rounded = canvas.dataset.rounded === '1';
+        setTimeout(() => exportAsSVG(canvas, `avatar-batch-${i + 1}`, rounded, p[0], p[1]), i * 100);
+      });
+    });
+
+    document.getElementById('generate-10').addEventListener('click', () => {
+      const size = state.size;
+      const shape = state.shape;
+      const dither = state.dither;
+      const rounded = state.rounded;
+      const detailLevel = state.detailLevel;
+      const chunkSize = state.chunkSize;
+      state.options10 = [];
+      const grid = document.getElementById('options-10-grid');
+      grid.innerHTML = '';
+      for (let i = 0; i < 10; i++) {
+        const colors = randomColorPair();
+        const seed = Math.floor(Math.random() * 99999);
+        const canvas = renderCanvas(size, shape, 'terminal', dither, seed, rounded, detailLevel, chunkSize, false, colors);
+        canvas.setAttribute('data-option-index', i);
+        canvas.dataset.rounded = rounded ? '1' : '0';
+        canvas.dataset.seed = String(seed);
+        state.options10.push({ seed, colors, canvas });
+        const div = document.createElement('div');
+        div.className = 'batch-item';
+        div.style.cssText = 'flex-direction:column;gap:6px';
+        div.appendChild(canvas);
+        const label = document.createElement('span');
+        label.className = 'size-tag';
+        label.textContent = '#' + seed;
+        div.appendChild(label);
+        const dlBtn = document.createElement('button');
+        dlBtn.className = 'btn';
+        dlBtn.style.cssText = 'font-size:10px;padding:4px 8px';
+        dlBtn.textContent = '↓ SVG';
+        dlBtn.onclick = (e) => {
+          e.stopPropagation();
+          exportAsSVG(canvas, `avatar-option-${i + 1}-${seed}`, rounded, colors[0], colors[1]);
+        };
+        div.appendChild(dlBtn);
+        grid.appendChild(div);
+      }
+      document.getElementById('options-10-area').style.display = 'block';
+      document.getElementById('options-download-all').style.display = 'block';
+    });
+
+    document.getElementById('download-all-10').addEventListener('click', () => {
+      state.options10.forEach((opt, i) => {
+        setTimeout(() => exportAsSVG(opt.canvas, `avatar-option-${i + 1}-${opt.seed}`, state.rounded, opt.colors[0], opt.colors[1]), i * 150);
+      });
+    });
+
+    updateUI();
+  </script>
+</body>
+</html>
