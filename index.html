@@ -289,17 +289,23 @@
       return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
     }
 
+    // Lightness bands: index 0 = lightest, index 2 = darkest
+    const COLOR_BANDS = [
+      ['#FFCC45', '#A8EDCC'],  // Light
+      ['#FF8200', '#FF366C'],  // Mid
+      ['#B84500', '#3B1F8C'],  // Dark
+    ];
+
     function randomColorPair() {
-      const hue = Math.random() * 360;
-      const darkSat = 0.3 + Math.random() * 0.5;
-      const lightSat = 0.5 + Math.random() * 0.5;
-      const darkL = 0.05 + Math.random() * 0.15;
-      const lightL = 0.7 + Math.random() * 0.25;
-      const h2c = (h, s, l) => {
-        const a = s * Math.min(l, 1 - l), f = n => { const k = (n + h / 30) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
-        return '#' + [0, 8, 4].map(i => Math.round(255 * f(i)).toString(16).padStart(2, '0')).join('');
-      };
-      return [h2c(hue, darkSat, darkL), h2c(hue, lightSat, lightL)];
+      const band1 = Math.floor(Math.random() * 3);
+      let band2;
+      do { band2 = Math.floor(Math.random() * 3); } while (band2 === band1);
+      const c1 = COLOR_BANDS[band1][Math.floor(Math.random() * 2)];
+      const c2 = COLOR_BANDS[band2][Math.floor(Math.random() * 2)];
+      // Lower band index = lighter; assign background (color_a) from lighter band, foreground (color_b) from darker
+      const colorA = band1 < band2 ? c1 : c2;  // lighter = background
+      const colorB = band1 < band2 ? c2 : c1;  // darker  = foreground
+      return [colorB, colorA];  // applyDither expects [dark, light]
     }
 
     function scale(size, value, min = 1) {
